@@ -2,7 +2,7 @@
 
 GHRP is a standalone Axolotl-PM plugin that publishes registered Bedrock resource pack archives as assets on a configurable public GitHub Releases repository. After an asset has been verified, GHRP advertises its stable GitHub browser download URL in the Bedrock resource-pack offer. The Minecraft client downloads the archive from GitHub, so the pack transfer does not pass through the Minecraft server.
 
-[![Tests](https://github.com/AxolotlBucketLabs/GHRP/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/AxolotlBucketLabs/GHRP/actions/workflows/tests.yml) [![Build PHAR](https://github.com/AxolotlBucketLabs/GHRP/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/AxolotlBucketLabs/GHRP/actions/workflows/build.yml) [![License](https://img.shields.io/github/license/AxolotlBucketLabs/GHRP)](LICENSE)
+[![Tests](https://github.com/AxolotlBucketLabs/GHRP/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/AxolotlBucketLabs/GHRP/actions/workflows/tests.yml) [![Build PHAR](https://github.com/AxolotlBucketLabs/GHRP/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/AxolotlBucketLabs/GHRP/actions/workflows/build.yml) [![License](https://img.shields.io/github/license/AxolotlBucketLabs/GHRP)](LICENSE) [![Discord](https://img.shields.io/discord/1568295845374206052?label=Discord&logo=discord&logoColor=white&color=5865F2)](https://discord.gg/Pk4FrNvHnM)
 
 GHRP does not compile packs. Axolotl-PM and plugins such as ResourcePackManager remain responsible for creating, registering, and stacking resource packs. GHRP discovers the resulting registered ZIP or MCPACK archives and handles publication and delivery.
 
