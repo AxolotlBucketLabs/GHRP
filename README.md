@@ -40,7 +40,9 @@ Create a dedicated **public** repository for resource-pack releases. Keep the ho
 
 Create a fine-grained personal access token restricted to that repository, with **Contents: read and write** permission. Do not grant organization-wide or unrelated repository access. GHRP checks that the configured repository is public and that the token can write to it. Store the token in the server environment when possible:
 
-    $env:GHRP_GITHUB_TOKEN = "github_pat_..."
+```powershell
+$env:GHRP_GITHUB_TOKEN = "github_pat_..."
+```
 
 On Linux, set GHRP_GITHUB_TOKEN in the service manager or process environment. The environment variable named by github.token-env takes precedence over github.token when it is set to a non-empty value. Avoid putting a real token in a checked-in config file or support logs.
 
@@ -48,21 +50,23 @@ GitHub Releases are intended for distributing project release assets. Use a dedi
 
 ## Configuration
 
-    github:
-      repository: "OWNER/RESOURCE-PACKS"
-      token: ""
-      token-env: "GHRP_GITHUB_TOKEN"
+```yaml
+github:
+  repository: "OWNER/RESOURCE-PACKS"
+  token: ""
+  token-env: "GHRP_GITHUB_TOKEN"
 
-    # Explicit opt-in because published pack contents are public.
-    publish-publicly: false
+# Explicit opt-in because published pack contents are public.
+publish-publicly: false
 
-    # Empty means every eligible registered resource pack.
-    resource-packs: []
+# Empty means every eligible registered resource pack.
+resource-packs: []
 
-    network:
-      connect-timeout: 10
-      request-timeout: 120
-      max-retries: 3
+network:
+  connect-timeout: 10
+  request-timeout: 120
+  max-retries: 3
+```
 
 The network values are bounded and validated. The default configuration disables publication until publish-publicly is explicitly enabled and a token is configured. Invalid configuration, a missing token, or an unavailable worker leaves normal server delivery enabled.
 
@@ -96,9 +100,11 @@ Resource-pack encryption metadata is preserved in the offer. Encryption is not r
 
 The permission ghrp.command defaults to operators.
 
-    /ghrp status
-    /ghrp sync [PACK_UUID]
-    /ghrp stats
+```sh
+/ghrp status
+/ghrp sync [PACK_UUID]
+/ghrp stats
+```
 
 - `/ghrp status` reports local synchronization states.
 - `/ghrp sync` queues selected packs for background synchronization.
@@ -110,16 +116,18 @@ The command handlers do not perform network requests or hash pack contents on th
 
 Retrieve the API from the plugin instance and request work without blocking:
 
-    use AxolotlBucketLabs\GHRP\Main;
-    use pocketmine\resourcepacks\ResourcePack;
+```php
+use AxolotlBucketLabs\GHRP\Main;
+use pocketmine\resourcepacks\ResourcePack;
 
-    /** @var Main $ghrp */
-    $api = $ghrp->getApi();
-    $api->registerResourcePack($registeredPack); // Pack must already be in Axolotl-PM's resource stack.
-    $api->requestSynchronization($registeredPack->getPackId());
-    $status = $api->getSynchronizationStatus($registeredPack->getPackId());
-    $url = $api->getVerifiedDownloadUrl($registeredPack->getPackId());
-    $api->setPlayerRemoteDeliveryEnabled($player->getUniqueId()->toString(), false);
+/** @var Main $ghrp */
+$api = $ghrp->getApi();
+$api->registerResourcePack($registeredPack); // Pack must already be in Axolotl-PM's resource stack.
+$api->requestSynchronization($registeredPack->getPackId());
+$status = $api->getSynchronizationStatus($registeredPack->getPackId());
+$url = $api->getVerifiedDownloadUrl($registeredPack->getPackId());
+$api->setPlayerRemoteDeliveryEnabled($player->getUniqueId()->toString(), false);
+```
 
 `registerResourcePack()` opts a registered pack into GHRP even when the config selects a different subset. `unregisterResourcePack()` disables its remote delivery and removes its local synchronization metadata, but does not delete public GitHub assets. Synchronization runs in a dedicated worker thread. Poll status or listen for completion and failure events. API calls do not wait for GitHub.
 
@@ -133,9 +141,11 @@ GHRP uses the [AxolotlBucketLabs DevTools reusable build workflow](https://githu
 
 For local tests:
 
-    composer install
-    composer validate --strict
-    composer check
+```sh
+composer install
+composer validate --strict
+composer check
+```
 
 The PHPUnit suite uses a queued mock HTTP transport. It does not need a GitHub token or publish assets. PHPStan is run in the DevTools workflow with the matching Axolotl-PM source checkout.
 
