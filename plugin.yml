@@ -1,0 +1,17 @@
+name: GHRP
+main: AxolotlBucketLabs\GHRP\Main
+version: 0.1.0
+api: [5.52.0]
+src-namespace-prefix: AxolotlBucketLabs\GHRP
+author: AxolotlBucketLabs
+description: Publishes registered resource packs to GitHub Releases and advertises verified download URLs.
+website: https://github.com/AxolotlBucketLabs/GHRP
+permissions:
+  ghrp.command:
+    description: Allows the user to inspect and synchronize GHRP resource packs.
+    default: op
+commands:
+  ghrp:
+    description: Manage GitHub Resource Packs.
+    usage: /ghrp <status|sync|stats>
+    permission: ghrp.command

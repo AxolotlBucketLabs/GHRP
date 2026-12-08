@@ -1,0 +1,7 @@
+/vendor/
+/.phpunit.cache/
+/.phpstan-cache/
+/build/
+/dist/
+/.devtools-dependencies/
+composer.phar

@@ -1,0 +1,17 @@
+# Configure a dedicated public repository for resource pack releases.
+github:
+  repository: "OWNER/RESOURCE-PACKS"
+  token: ""
+  token-env: "GHRP_GITHUB_TOKEN"
+
+# Set true only after confirming that resource pack archives may be published publicly.
+publish-publicly: false
+
+# An empty list synchronizes every eligible registered resource pack.
+# Entries may be pack UUIDs or archive filenames such as "MyPack.zip".
+resource-packs: []
+
+network:
+  connect-timeout: 10
+  request-timeout: 120
+  max-retries: 3
