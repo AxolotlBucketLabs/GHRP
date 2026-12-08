@@ -8,7 +8,7 @@ GHRP does not compile packs. Axolotl-PM and plugins such as ResourcePackManager 
 
 ## Compatibility
 
-- GHRP targets Axolotl-PM 5.52.0 and API 5.52.0.
+- GHRP targets Axolotl-PM 5.52.0 and declares `api: [5.52.0]` in `plugin.yml`.
 - The supported Axolotl-PM runtime uses PHP 8.4 or newer.
 - GHRP accepts standard ZIP and MCPACK archives with a Bedrock `manifest.json` that matches the registered pack UUID and version.
 - The PHP runtime requires the `curl`, `hash`, `json`, and `zip` extensions.
