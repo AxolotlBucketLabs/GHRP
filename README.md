@@ -17,9 +17,12 @@ The protocol integration uses Axolotl-PM 5.52.0's DataPacketSendEvent and the CD
 
 ## How it differs from related projects
 
-- **S3RP** publishes packs to an S3-compatible object store. GHRP publishes to GitHub Releases and uses GitHub's release asset delivery.
-- **ResourcePackCdn** maps resource-pack identities to configured CDN URLs. GHRP computes content hashes, creates or reuses release assets, verifies them, and manages the release publication lifecycle.
-- **ResourcePackManager** compiles and registers packs. GHRP distributes the registered archives.
+| Project | Pack handling | Main role |
+| --- | --- | --- |
+| [GHRP](https://github.com/AxolotlBucketLabs/GHRP) | Publishes registered archives to GitHub Releases in a configurable public repository. It verifies pack content with SHA-256 before advertising an asset URL. | Synchronizes and distributes packs through GitHub Releases. |
+| [S3RP](https://github.com/Cosmoverse/S3RP) | Uploads resource packs to an S3-compatible bucket, such as Cloudflare R2, and serves them through its public URL. | Publishes packs to S3 storage. |
+| [ResourcePackCdn](https://github.com/presentkim-pm/ResourcePackCdn) | Builds CDN URLs for registered packs in a configured directory. It does not upload or register the packs. | Connects existing pack files to a CDN URL. |
+| [ResourcePackManager](https://github.com/AxolotlBucketLabs/ResourcePackManager) | Compiles and registers resource packs with the server. | Creates and manages packs. GHRP can publish its registered packs. |
 
 GHRP is an independent implementation. It does not include code copied from those projects.
 
