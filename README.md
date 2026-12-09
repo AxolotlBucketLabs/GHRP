@@ -8,12 +8,12 @@ GHRP does not compile packs. Axolotl-PM and plugins such as ResourcePackManager 
 
 ## Compatibility
 
-- GHRP targets Axolotl-PM 5.52.0 and declares `api: [5.52.0]` in `plugin.yml`.
+- GHRP declares API 5.0.0 as its minimum. Axolotl-PM accepts that minimum on newer API 5.x servers; API 6.x needs a compatibility review and manifest update.
 - The supported Axolotl-PM runtime uses PHP 8.4 or newer.
 - GHRP accepts standard ZIP and MCPACK archives with a Bedrock `manifest.json` that matches the registered pack UUID and version.
 - The PHP runtime requires the `curl`, `hash`, `json`, and `zip` extensions.
 
-The protocol integration uses Axolotl-PM 5.52.0's DataPacketSendEvent and the CDN URL field on ResourcePackInfoEntry. It preserves the original pack UUID, version, size, encryption key, subpack name, content ID, and pack feature flags. GHRP does not require ResourcePackManager. Newer server versions have not been integration-tested by this project.
+The plugin manifest declares Axolotl-PM API 5.0.0 as its minimum. Axolotl-PM treats this as a minimum within API major 5, so newer 5.x servers are accepted without listing every minor version. The implementation is built and statically analyzed against Axolotl-PM 5.52.0 and was loaded on Axolotl-PM 5.51.3 during integration testing. API 5.0.0 itself and future API 5.x releases have not been integration-tested. API 6.x requires a compatibility review and a manifest update. GHRP uses DataPacketSendEvent and the CDN URL field on ResourcePackInfoEntry. It preserves the original pack UUID, version, size, encryption key, subpack name, content ID, and pack feature flags. GHRP does not require ResourcePackManager.
 
 ## How it differs from related projects
 
@@ -28,7 +28,7 @@ GHRP is an independent implementation. It does not include code copied from thos
 
 ## Installation
 
-1. Install Axolotl-PM 5.52.0 and PHP 8.4 or newer with the required extensions.
+1. Install Axolotl-PM API 5.x and PHP 8.4 or newer with the required extensions. GHRP declares API 5.0.0 as its minimum.
 2. Download GHRP.phar from a GHRP project build artifact or release, or build it with the AxolotlBucketLabs DevTools workflow described below.
 3. Put GHRP.phar in the server's plugins directory and start the server once to create plugins/GHRP/config.yml.
 4. Configure a dedicated public hosting repository and a fine-grained GitHub token as described below.

@@ -150,10 +150,12 @@ final class Main extends PluginBase implements Listener{
 
 	/** @priority HIGHEST */
 	public function onDataPacketSend(DataPacketSendEvent $event) : void{
-		if($event->isCancelled() || count($event->getTargets()) !== 1){
+		$targets = $event->getTargets();
+		if($event->isCancelled() || count($targets) !== 1){
 			return;
 		}
-		$playerInfo = $event->getTargets()[0]->getPlayerInfo();
+		$target = array_values($targets)[0];
+		$playerInfo = $target->getPlayerInfo();
 		if($playerInfo === null || isset($this->remoteDeliveryDisabled[strtolower($playerInfo->getUuid()->toString())])){
 			return;
 		}

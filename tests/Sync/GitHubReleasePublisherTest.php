@@ -60,15 +60,16 @@ final class GitHubReleasePublisherTest extends TestCase{
 			$tag = AssetName::releaseTag($hash);
 			$name = AssetName::forPack($path, $hash);
 			$asset = $this->asset(45, $path, $hash, (int) filesize($path), $tag);
+			$draftAsset = $asset;
+			$draftAsset["browser_download_url"] = "https://github.com/Owner/Packs/releases/download/untagged-draft/" . $name;
 			$transport = new QueueHttpTransport();
 			$transport->queue($this->response(200, $this->repositoryResponse()));
 			$transport->queue($this->response(404, ["message" => "Not Found"]));
+			$transport->queue($this->response(200, []));
 			$transport->queue($this->response(201, ["id" => 15, "draft" => true, "upload_url" => "https://uploads.github.com/repos/Owner/Packs/releases/15/assets{?name,label}"]));
-			$transport->queue($this->response(200, []));
-			$transport->queue($this->response(200, []));
-			$transport->queue($this->response(201, ["id" => 45]));
-			$transport->queue($this->response(200, [$asset]));
+			$transport->queue($this->response(201, $draftAsset));
 			$transport->queue($this->response(200, ["id" => 15, "draft" => false]));
+			$transport->queue($this->response(200, [$asset]));
 
 			$result = $this->publisher($transport)->synchronize($job);
 
@@ -78,9 +79,52 @@ final class GitHubReleasePublisherTest extends TestCase{
 			self::assertSame(file_get_contents($path), $uploadRequests[0]["body"]);
 			self::assertSame((string) filesize($path), $uploadRequests[0]["headers"]["Content-Length"]);
 			self::assertStringContainsString($hash, $tag . $name . $result["url"]);
+			$assetListRequests = array_values(array_filter($transport->requests, static fn(array $request) : bool => str_contains($request["url"], "/assets?per_page=100&page=")));
+			self::assertCount(1, $assetListRequests);
+			self::assertArrayHasKey("Authorization", $assetListRequests[0]["headers"]);
 			$releaseCreation = array_values(array_filter($transport->requests, static fn(array $request) : bool => $request["method"] === "POST" && str_contains($request["url"], "/releases")))[0];
 			self::assertSame(true, json_decode($releaseCreation["body"], true, 512, JSON_THROW_ON_ERROR)["draft"]);
-			self::assertSame("PATCH", $transport->requests[count($transport->requests) - 1]["method"]);
+			self::assertSame("PATCH", $transport->requests[count($transport->requests) - 2]["method"]);
+		} finally{
+			PackFixture::remove($path);
+		}
+	}
+
+	public function testDraftReleaseHiddenFromTagEndpointIsFoundByPaginatedReleaseList() : void{
+		$path = PackFixture::create();
+		try{
+			$hash = hash_file("sha256", $path);
+			$tag = AssetName::releaseTag($hash);
+			$asset = $this->asset(46, $path, $hash, (int) filesize($path), $tag);
+			$firstPage = [];
+			for($index = 0; $index < 100; ++$index){
+				$firstPage[] = ["id" => $index + 100, "tag_name" => "unrelated-$index"];
+			}
+			$draftWithoutAsset = ["id" => 16, "draft" => true, "tag_name" => $tag, "upload_url" => "https://uploads.github.com/repos/Owner/Packs/releases/16/assets{?name,label}"];
+			$draftWithAsset = ["id" => 17, "draft" => true, "tag_name" => $tag, "upload_url" => "https://uploads.github.com/repos/Owner/Packs/releases/17/assets{?name,label}"];
+			$draftAsset = $asset;
+			$draftAsset["browser_download_url"] = "https://github.com/Owner/Packs/releases/download/untagged-draft/" . $asset["name"];
+			$transport = new QueueHttpTransport();
+			$transport->queue($this->response(200, $this->repositoryResponse()));
+			$transport->queue($this->response(404, ["message" => "Not Found"]));
+			$transport->queue($this->response(200, $firstPage));
+			$transport->queue($this->response(200, [$draftWithoutAsset, $draftWithAsset]));
+			$transport->queue($this->response(200, []));
+			$transport->queue($this->response(200, [$draftAsset]));
+			$transport->queue($this->response(200, [$draftAsset]));
+			$transport->queue($this->response(200, ["id" => 17, "draft" => false]));
+			$transport->queue($this->response(200, [$asset]));
+
+			$result = $this->publisher($transport)->synchronize(PackFixture::job($path));
+
+			self::assertSame($asset["browser_download_url"], $result["url"]);
+			self::assertSame(17, $result["releaseId"]);
+			self::assertSame([], array_filter($transport->requests, static fn(array $request) : bool => $request["method"] === "POST" && $request["url"] === "https://api.github.com/repos/Owner/Packs/releases"));
+			$releasePages = array_values(array_filter($transport->requests, static fn(array $request) : bool => str_contains($request["url"], "/releases?per_page=100&page=")));
+			self::assertCount(2, $releasePages);
+			self::assertStringEndsWith("page=2", $releasePages[1]["url"]);
+			$assetListRequests = array_values(array_filter($transport->requests, static fn(array $request) : bool => str_contains($request["url"], "/assets?per_page=100&page=")));
+			self::assertArrayHasKey("Authorization", $assetListRequests[0]["headers"]);
 		} finally{
 			PackFixture::remove($path);
 		}
@@ -93,14 +137,17 @@ final class GitHubReleasePublisherTest extends TestCase{
 			$hash = hash_file("sha256", $path);
 			$tag = AssetName::releaseTag($hash);
 			$asset = $this->asset(51, $path, $hash, (int) filesize($path), $tag);
+			$draftAsset = $asset;
+			$draftAsset["browser_download_url"] = "https://github.com/Owner/Packs/releases/download/untagged-draft/" . $asset["name"];
 			$transport = new QueueHttpTransport();
 			$transport->queue($this->response(200, $this->repositoryResponse()));
 			$transport->queue($this->response(200, ["id" => 25, "draft" => true, "upload_url" => "https://uploads.github.com/repos/Owner/Packs/releases/25/assets{?name,label}"]));
 			$transport->queue($this->response(200, []));
 			$transport->queue($this->response(200, []));
 			$transport->queue($this->response(422, ["message" => "already_exists"]));
-			$transport->queue($this->response(200, [$asset]));
+			$transport->queue($this->response(200, [$draftAsset]));
 			$transport->queue($this->response(200, ["id" => 25, "draft" => false]));
+			$transport->queue($this->response(200, [$asset]));
 
 			$result = $this->publisher($transport)->synchronize($job);
 
@@ -210,8 +257,8 @@ final class GitHubReleasePublisherTest extends TestCase{
 			$transport = new QueueHttpTransport();
 			$transport->queue($this->response(200, $this->repositoryResponse()));
 			$transport->queue($this->response(404, ["message" => "Not Found"]));
-			$transport->queue($this->response(201, ["id" => 20, "draft" => true, "upload_url" => "https://uploads.github.com/repos/Owner/Packs/releases/20/assets{?name,label}"]));
 			$transport->queue($this->response(200, []));
+			$transport->queue($this->response(201, ["id" => 20, "draft" => true, "upload_url" => "https://uploads.github.com/repos/Owner/Packs/releases/20/assets{?name,label}"]));
 			$transport->queue($this->response(500, ["message" => "upstream failure"]));
 			try{
 				$this->publisher($transport)->synchronize(PackFixture::job($path));
@@ -235,20 +282,20 @@ final class GitHubReleasePublisherTest extends TestCase{
 			$hash = hash_file("sha256", $path);
 			$tag = AssetName::releaseTag($hash);
 			$asset = $this->asset(52, $path, $hash, (int) filesize($path), $tag);
+			$draftAsset = $asset;
+			$draftAsset["browser_download_url"] = "https://github.com/Owner/Packs/releases/download/untagged-draft/" . $asset["name"];
 			$transport = new QueueHttpTransport();
 			$transport->queue($this->response(200, $this->repositoryResponse()));
 			$transport->queue($this->response(404, ["message" => "Not Found"]));
+			$transport->queue($this->response(200, []));
 			$transport->queue($this->response(201, ["id" => 19, "draft" => true, "upload_url" => "https://uploads.github.com/repos/Owner/Packs/releases/19/assets{?name,label}"]));
-			$transport->queue($this->response(200, []));
-			$transport->queue($this->response(200, []));
 			$mutationRan = false;
-			$transport->queue(function(string $method, string $url) use ($path, $originalContent, $originalModifiedAt, &$mutationRan) : HttpResponse{
+			$transport->queue(function(string $method, string $url) use ($path, $originalContent, $originalModifiedAt, $draftAsset, &$mutationRan) : HttpResponse{
 				$mutationRan = true;
 				file_put_contents($path, str_repeat("x", strlen($originalContent)));
 				touch($path, $originalModifiedAt);
-				return $this->response(201, ["id" => 52]);
+				return $this->response(201, $draftAsset);
 			});
-			$transport->queue($this->response(200, [$asset]));
 
 			$this->expectException(RuntimeException::class);
 			try{

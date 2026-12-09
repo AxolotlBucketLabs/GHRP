@@ -66,17 +66,21 @@ final class GitHubReleasePublisher{
 			PackManifestValidator::validate($snapshot->temporaryPath, $packId, $packVersion);
 			$this->validateRepository();
 			$tag = AssetName::releaseTag($snapshot->sha256);
+			$assetName = AssetName::forPack($snapshot->sourceFingerprint->path, $snapshot->sha256);
 			$release = $this->getReleaseByTag($tag);
+			$created = false;
 			if($release === null){
-				$release = $this->createDraft($tag);
+				$createdRelease = $this->createDraft($tag);
+				$release = $createdRelease["release"];
+				$created = $createdRelease["created"];
 			}
 
-			$asset = $this->findVerifiedAsset($release, $tag, $snapshot->sha256, $snapshot->size);
+			$asset = $created ? null : $this->findVerifiedAsset($release, $tag, $snapshot->sha256, $snapshot->size, $assetName);
 			if($asset === null){
 				if(($release["draft"] ?? false) !== true){
 					throw new RuntimeException("The content-addressed GitHub release exists but has no verifiable asset. It was left unchanged.");
 				}
-				$asset = $this->uploadIntoDraft($release, $tag, $snapshot);
+				$asset = $this->uploadIntoDraft($release, $tag, $snapshot, $assetName, $created);
 			}
 
 			if(!$snapshot->isSourceUnchanged()){
@@ -84,6 +88,10 @@ final class GitHubReleasePublisher{
 			}
 			if(($release["draft"] ?? false) === true){
 				$release = $this->publishDraft($release);
+				$asset = $this->findVerifiedAsset($release, $tag, $snapshot->sha256, $snapshot->size, $assetName);
+				if($asset === null){
+					throw new RuntimeException("The published GitHub release asset could not be verified.");
+				}
 			}
 
 			return [
@@ -124,28 +132,82 @@ final class GitHubReleasePublisher{
 			return $this->stringKeyedMap($this->requestJson("GET", $this->repoPath() . "/releases/tags/" . rawurlencode($tag)));
 		}catch(GitHubApiException $error){
 			if($error->statusCode === 404){
-				return null;
+				return $this->findReleaseByTagInReleasePages($tag);
 			}
 			throw $error;
 		}
 	}
 
-	/** @return array<string, mixed> */
+	/** @return array<string, mixed>|null */
+	private function findReleaseByTagInReleasePages(string $tag) : ?array{
+		$matchingReleases = [];
+		$page = 1;
+		while($page <= 100){
+			$records = $this->requestJson("GET", $this->repoPath() . "/releases?per_page=100&page=" . $page);
+			if(!array_is_list($records)){
+				throw new RuntimeException("GitHub returned an invalid release list.");
+			}
+			foreach($records as $record){
+				if(!is_array($record) || array_is_list($record)){
+					continue;
+				}
+				$release = $this->stringKeyedMap($record);
+				if(($release["tag_name"] ?? null) === $tag){
+					$matchingReleases[] = $release;
+				}
+			}
+			if(count($records) < 100){
+				break;
+			}
+			++$page;
+		}
+		if($page > 100 && count($records) === 100){
+			throw new RuntimeException("The hosting repository contains too many releases to inspect safely.");
+		}
+		if($matchingReleases === []){
+			return null;
+		}
+		foreach($matchingReleases as $release){
+			if(($release["draft"] ?? false) !== true){
+				return $release;
+			}
+		}
+		if(count($matchingReleases) === 1){
+			return $matchingReleases[0];
+		}
+		$sha256 = str_starts_with($tag, "ghrp-sha256-") ? substr($tag, strlen("ghrp-sha256-")) : null;
+		if(is_string($sha256) && preg_match('/^[a-f0-9]{64}$/D', $sha256) === 1){
+			foreach($matchingReleases as $release){
+				$releaseId = $release["id"] ?? null;
+				if(!is_int($releaseId)){
+					continue;
+				}
+				foreach($this->listAssets($releaseId) as $asset){
+					if(($asset["state"] ?? "uploaded") === "uploaded" && ($asset["digest"] ?? null) === "sha256:" . $sha256){
+						return $release;
+					}
+				}
+			}
+		}
+		return $matchingReleases[0];
+	}
+
+	/** @return array{release: array<string, mixed>, created: bool} */
 	private function createDraft(string $tag) : array{
 		try{
-			return $this->stringKeyedMap($this->requestJson("POST", $this->repoPath() . "/releases", [
+			return ["release" => $this->stringKeyedMap($this->requestJson("POST", $this->repoPath() . "/releases", [
 				"tag_name" => $tag,
 				"target_commitish" => $this->defaultBranch,
 				"name" => "GHRP pack " . substr($tag, -12),
 				"body" => "Content-addressed resource pack archive managed by GHRP.",
 				"draft" => true,
 				"prerelease" => false
-			]));
+			])), "created" => true];
 		}catch(GitHubApiException $error){
 			if($error->statusCode === 422){
 				$existing = $this->getReleaseByTag($tag);
 				if($existing !== null){
-					return $existing;
+					return ["release" => $existing, "created" => false];
 				}
 			}
 			throw $error;
@@ -155,12 +217,35 @@ final class GitHubReleasePublisher{
 	/** @param array<string, mixed> $release
 	 * @return array<string, mixed>|null
 	 */
-	private function findVerifiedAsset(array $release, string $tag, string $sha256, int $size) : ?array{
+	private function findVerifiedAsset(array $release, string $tag, string $sha256, int $size, string $assetName) : ?array{
 		$releaseId = $release["id"] ?? null;
 		if(!is_int($releaseId)){
 			throw new RuntimeException("GitHub returned a release without a numeric ID.");
 		}
-		return $this->findVerifiedAssetInRecords($this->listAssets($releaseId), $tag, $sha256, $size);
+		$assets = $this->listAssets($releaseId);
+		if(($release["draft"] ?? false) === true){
+			return $this->findVerifiedDraftAssetInRecords($assets, $assetName, $sha256, $size);
+		}
+		return $this->findVerifiedAssetInRecords($assets, $tag, $sha256, $size);
+	}
+
+	/** @param list<array<string, mixed>> $records
+	 * @return array<string, mixed>|null
+	 */
+	private function findVerifiedDraftAssetInRecords(array $records, string $assetName, string $sha256, int $size) : ?array{
+		foreach($records as $asset){
+			if(($asset["name"] ?? null) !== $assetName){
+				continue;
+			}
+			if(($asset["state"] ?? "uploaded") !== "uploaded"){
+				throw new RuntimeException("The content-addressed release asset upload is still incomplete. Retry synchronization later.");
+			}
+			if(!is_int($asset["id"] ?? null) || ($asset["size"] ?? null) !== $size || ($asset["digest"] ?? null) !== "sha256:" . $sha256){
+				throw new RuntimeException("The content-addressed draft asset could not be verified and was left unchanged.");
+			}
+			return $asset;
+		}
+		return null;
 	}
 
 	/** @param list<array<string, mixed>> $records
@@ -200,7 +285,7 @@ final class GitHubReleasePublisher{
 		$assets = [];
 		$page = 1;
 		while($page <= 100){
-			$records = $this->requestJson("GET", $this->repoPath() . "/releases/" . $releaseId . "/assets?per_page=100&page=" . $page, null, false);
+			$records = $this->requestJson("GET", $this->repoPath() . "/releases/" . $releaseId . "/assets?per_page=100&page=" . $page);
 			if(!array_is_list($records)){
 				throw new RuntimeException("GitHub returned an invalid release asset list.");
 			}
@@ -220,30 +305,23 @@ final class GitHubReleasePublisher{
 	/** @param array<string, mixed> $release
 	 * @return array<string, mixed>
 	 */
-	private function uploadIntoDraft(array $release, string $tag, PackFileSnapshot $snapshot) : array{
+	private function uploadIntoDraft(array $release, string $tag, PackFileSnapshot $snapshot, string $baseName, bool $newlyCreated) : array{
 		$releaseId = $release["id"] ?? null;
 		$uploadUrlTemplate = $release["upload_url"] ?? null;
 		if(!is_int($releaseId) || !is_string($uploadUrlTemplate)){
 			throw new RuntimeException("GitHub returned an incomplete draft release.");
 		}
-		$baseName = AssetName::forPack($snapshot->sourceFingerprint->path, $snapshot->sha256);
-		$assets = $this->listAssets($releaseId);
-		foreach($assets as $existingAsset){
-			if(($existingAsset["name"] ?? null) !== $baseName){
-				continue;
-			}
-			if(($existingAsset["state"] ?? "uploaded") !== "uploaded"){
-				throw new RuntimeException("The content-addressed release asset upload is still incomplete. Retry synchronization later.");
-			}
-			if(is_int($existingAsset["size"] ?? null) && $existingAsset["size"] === $snapshot->size && $this->assetMatches($existingAsset, $tag, $snapshot->sha256)){
+		if(!$newlyCreated){
+			$assets = $this->listAssets($releaseId);
+			$existingAsset = $this->findVerifiedDraftAssetInRecords($assets, $baseName, $snapshot->sha256, $snapshot->size);
+			if($existingAsset !== null){
 				return $existingAsset;
 			}
-			throw new RuntimeException("The content-addressed asset filename already exists but could not be verified. It was left unchanged.");
 		}
 		$uploaded = $this->uploadAsset($uploadUrlTemplate, $releaseId, $baseName, $snapshot);
 		if($uploaded->status === 422){
 			$assets = $this->listAssets($releaseId);
-			$matching = $this->findVerifiedAssetInRecords($assets, $tag, $snapshot->sha256, $snapshot->size);
+			$matching = $this->findVerifiedDraftAssetInRecords($assets, $baseName, $snapshot->sha256, $snapshot->size);
 			if($matching !== null){
 				return $matching;
 			}
@@ -252,13 +330,19 @@ final class GitHubReleasePublisher{
 		if($uploaded->status !== 201){
 			throw new GitHubApiException($uploaded->status, "GitHub did not accept the resource pack asset upload.");
 		}
-		$assets = $this->listAssets($releaseId);
-		foreach($assets as $asset){
-			if(($asset["name"] ?? null) === $baseName && ($asset["state"] ?? "uploaded") === "uploaded" && is_int($asset["size"] ?? null) && $asset["size"] === $snapshot->size && $this->assetMatches($asset, $tag, $snapshot->sha256)){
-				return $asset;
-			}
+		try{
+			$uploadedAsset = json_decode($uploaded->body, true, 512, JSON_THROW_ON_ERROR);
+		}catch(\JsonException){
+			throw new RuntimeException("GitHub returned a malformed uploaded asset response.");
 		}
-		throw new RuntimeException("The uploaded GitHub release asset could not be verified.");
+		if(!is_array($uploadedAsset) || array_is_list($uploadedAsset)){
+			throw new RuntimeException("GitHub returned an invalid uploaded asset response.");
+		}
+		$verifiedAsset = $this->findVerifiedDraftAssetInRecords([$this->stringKeyedMap($uploadedAsset)], $baseName, $snapshot->sha256, $snapshot->size);
+		if($verifiedAsset === null){
+			throw new RuntimeException("The uploaded GitHub release asset could not be verified.");
+		}
+		return $verifiedAsset;
 	}
 
 	private function uploadAsset(string $uploadUrlTemplate, int $releaseId, string $assetName, PackFileSnapshot $snapshot) : HttpResponse{
@@ -333,7 +417,9 @@ final class GitHubReleasePublisher{
 		}
 		$response = $this->requestWithRetry($method, self::API . $path, $headers, $payload === null ? null : json_encode($payload, JSON_THROW_ON_ERROR));
 		if($response->status < 200 || $response->status >= 300){
-			throw new GitHubApiException($response->status, "GitHub API returned HTTP " . $response->status . ".");
+			$requestPath = parse_url($path, PHP_URL_PATH);
+			$displayPath = is_string($requestPath) ? $requestPath : "/";
+			throw new GitHubApiException($response->status, strtoupper($method) . " " . $displayPath . " returned HTTP " . $response->status . ".");
 		}
 		try{
 			$data = json_decode($response->body, true, 512, JSON_THROW_ON_ERROR);
