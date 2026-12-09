@@ -140,7 +140,7 @@ ResourcePackManager remains responsible for compilation and registration. For ge
 
 ## Build and development
 
-GHRP uses the [AxolotlBucketLabs DevTools reusable build workflow](https://github.com/AxolotlBucketLabs/DevTools/blob/main/.github/workflows/build-plugin.yml). It checks the plugin against Axolotl-PM 5.52.0, runs PHPStan at the maximum level, builds a standalone PHAR, inspects it, and uploads the PHAR as a workflow artifact. The workflow does not publish GitHub releases.
+GHRP uses the [AxolotlBucketLabs DevTools v4.1.3 reusable build workflow](https://github.com/AxolotlBucketLabs/DevTools/blob/ced366aefd00f3023100319bb69bc1d650a91ccc/.github/workflows/build-plugin.yml), pinned to [`ced366a`](https://github.com/AxolotlBucketLabs/DevTools/commit/ced366aefd00f3023100319bb69bc1d650a91ccc). It builds the plugin against Axolotl-PM 5.52.0 with PHP 8.4, runs PHPStan at the maximum level, builds and inspects a standalone PHAR, and uploads the PHAR as a workflow artifact. The workflow does not publish GHRP releases. The tests workflow runs on PHP 8.4 and 8.5.
 
 For local tests:
 
